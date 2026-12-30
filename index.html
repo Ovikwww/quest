@@ -1,0 +1,554 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Секретный квест</title>
+  <style>
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: radial-gradient(circle at 50% 15%, #1d356b 0%, #0d1730 55%, #070d1d 100%);
+      color: #eef3ff;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      padding: 20px;
+      overflow-x: hidden;
+      position: relative;
+    }
+
+    /* Снег на фоне (прозрачный для кликов) */
+    #snowCanvas, #confettiCanvas {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+    }
+    #snowCanvas { z-index: 1; }
+    #confettiCanvas { z-index: 10; }
+
+    /* Еловые ветки по углам */
+    .corner-branch {
+      position: fixed;
+      top: 0;
+      width: 150px;
+      z-index: 2;
+      pointer-events: none;
+    }
+    .corner-left { left: 0; }
+    .corner-right { right: 0; transform: scaleX(-1); }
+
+    @keyframes swing {
+      0%, 100% { transform: rotate(-4deg); }
+      50% { transform: rotate(4deg); }
+    }
+    .ornament {
+      transform-origin: 50% 0;
+      animation: swing 3.5s ease-in-out infinite;
+    }
+
+    /* Сугробы и ёлки снизу */
+    .winter-bottom {
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      width: 100%;
+      height: 130px;
+      z-index: 2;
+      pointer-events: none;
+    }
+
+    /* Кнопка управления музыкой */
+    .music-btn {
+      position: fixed;
+      top: 14px;
+      right: 14px;
+      width: 42px;
+      height: 42px;
+      border-radius: 50%;
+      background: rgba(25, 40, 77, 0.75);
+      border: 1px solid rgba(255, 201, 92, 0.4);
+      color: #ffc95c;
+      font-size: 18px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      z-index: 20;
+      padding: 0;
+      margin: 0;
+      backdrop-filter: blur(6px);
+    }
+
+    /* Карточка с эффектом морозного стекла */
+    .glass-card {
+      position: relative;
+      z-index: 5;
+      width: 100%;
+      max-width: 420px;
+      background: rgba(18, 32, 66, 0.68);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.55), inset 0 0 20px rgba(255, 255, 255, 0.05);
+      border-radius: 24px;
+      padding: 26px 22px 30px;
+      text-align: center;
+      margin-bottom: 30px;
+    }
+
+    /* Гирлянда на 6 лампочек */
+    .garland {
+      display: flex;
+      justify-content: center;
+      gap: 12px;
+      margin-bottom: 24px;
+    }
+    .bulb {
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: #25355e;
+      transition: 0.4s;
+    }
+    .bulb.on {
+      background: #ffc95c;
+      box-shadow: 0 0 12px #ffc95c, 0 0 24px #ff9e2c;
+    }
+
+    /* Плавное появление экрана */
+    @keyframes fadeSlide {
+      from { opacity: 0; transform: translateY(10px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .screen:not([hidden]) {
+      animation: fadeSlide 0.35s ease;
+    }
+
+    h1 {
+      font-size: 24px;
+      margin: 0 0 12px;
+    }
+    p {
+      font-size: 16px;
+      line-height: 1.45;
+      color: #d6e2ff;
+      margin: 0 0 18px;
+    }
+
+    /* Кнопки и поля ввода */
+    button.main-btn, input {
+      width: 100%;
+      padding: 15px;
+      margin: 8px 0;
+      border-radius: 14px;
+      font-size: 16px;
+    }
+    input {
+      background: rgba(13, 23, 48, 0.8);
+      color: #fff;
+      text-align: center;
+      border: 2px solid #355094;
+      outline: none;
+    }
+    input:focus {
+      border-color: #ffc95c;
+    }
+    button.main-btn {
+      border: 0;
+      background: linear-gradient(135deg, #ffd479 0%, #ffb732 100%);
+      color: #0d1730;
+      font-weight: 700;
+      cursor: pointer;
+      box-shadow: 0 6px 18px rgba(255, 183, 50, 0.25);
+      transition: transform 0.15s;
+    }
+    button.main-btn:active {
+      transform: scale(0.97);
+    }
+
+    /* Сообщение об ошибке */
+    .error-msg {
+      color: #ff8585;
+      min-height: 22px;
+      font-size: 14px;
+      margin-top: 8px;
+    }
+    @keyframes shake {
+      0%, 100% { transform: translateX(0); }
+      25% { transform: translateX(-8px); }
+      75% { transform: translateX(8px); }
+    }
+    .shake {
+      animation: shake 0.3s;
+    }
+
+    /* Сетка «Найди пару» */
+    .cards-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+      margin: 18px 0;
+    }
+    .card {
+      background: rgba(25, 40, 77, 0.85);
+      border: 2px solid #355094;
+      border-radius: 14px;
+      height: 88px;
+      font-size: 30px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      user-select: none;
+      overflow: hidden;
+    }
+    .card.open {
+      border-color: #ffc95c;
+    }
+    .card img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+
+    /* Финальный купон */
+    .coupon {
+      background: rgba(13, 23, 48, 0.85);
+      border: 2px dashed #ffc95c;
+      border-radius: 18px;
+      padding: 20px 16px;
+      margin-top: 18px;
+    }
+    .coupon h2 {
+      margin: 0 0 10px;
+      color: #ffc95c;
+      font-size: 22px;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Фоновый снег и конфетти -->
+  <canvas id="snowCanvas"></canvas>
+  <canvas id="confettiCanvas"></canvas>
+
+  <!-- Еловые ветки по верхним углам -->
+  <svg class="corner-branch corner-left" viewBox="0 0 150 150">
+    <path d="M0,0 Q70,15 130,65 Q80,55 45,35 Q75,70 105,110 Q55,85 20,55 Q40,95 55,130 Q15,90 0,50 Z" fill="#133829"/>
+    <path d="M0,0 Q55,10 105,50 Q65,42 35,28 Q60,55 85,88 Q45,68 15,42 Z" fill="#1c4f3a"/>
+    <g class="ornament">
+      <line x1="65" y1="35" x2="65" y2="62" stroke="#ffc95c" stroke-width="1.5"/>
+      <circle cx="65" cy="72" r="11" fill="#e63946"/>
+      <circle cx="62" cy="69" r="3" fill="#ff9aa2"/>
+    </g>
+    <g class="ornament" style="animation-delay: 1s;">
+      <line x1="30" y1="55" x2="30" y2="85" stroke="#ffc95c" stroke-width="1.5"/>
+      <circle cx="30" cy="94" r="9" fill="#ffc95c"/>
+    </g>
+  </svg>
+
+  <svg class="corner-branch corner-right" viewBox="0 0 150 150">
+    <path d="M0,0 Q70,15 130,65 Q80,55 45,35 Q75,70 105,110 Q55,85 20,55 Q40,95 55,130 Q15,90 0,50 Z" fill="#133829"/>
+    <path d="M0,0 Q55,10 105,50 Q65,42 35,28 Q60,55 85,88 Q45,68 15,42 Z" fill="#1c4f3a"/>
+    <g class="ornament" style="animation-delay: 0.5s;">
+      <line x1="65" y1="35" x2="65" y2="62" stroke="#ffc95c" stroke-width="1.5"/>
+      <circle cx="65" cy="72" r="11" fill="#ffc95c"/>
+    </g>
+  </svg>
+
+  <!-- Сугробы и ёлочки внизу -->
+  <svg class="winter-bottom" viewBox="0 0 1440 160" preserveAspectRatio="none">
+    <!-- Дальний сугроб -->
+    <path d="M0,95 Q360,40 720,90 T1440,80 L1440,160 L0,160 Z" fill="#14264d"/>
+    <!-- Ёлочки -->
+    <polygon points="110,95 135,35 160,95" fill="#0e2a24"/>
+    <polygon points="102,115 135,55 168,115" fill="#13382f"/>
+    <polygon points="1280,90 1305,30 1330,90" fill="#0e2a24"/>
+    <polygon points="1272,110 1305,50 1338,110" fill="#13382f"/>
+    <!-- Ближний снежный сугроб -->
+    <path d="M0,115 Q420,155 880,105 T1440,120 L1440,160 L0,160 Z" fill="#1d3566"/>
+  </svg>
+
+  <!-- Аудиоплеер и кнопка звука -->
+  <audio id="bgMusic" src="music.mp3" loop></audio>
+  <button class="music-btn" id="musicToggle" onclick="toggleMusic()" title="Музыка">🔇</button>
+
+  <!-- Главная карточка квеста -->
+  <div class="glass-card">
+    <!-- Гирлянда из 6 лампочек -->
+    <div class="garland">
+      <div class="bulb on"></div>
+      <div class="bulb"></div>
+      <div class="bulb"></div>
+      <div class="bulb"></div>
+      <div class="bulb"></div>
+      <div class="bulb"></div>
+    </div>
+
+    <!-- Экран 0: Приветствие -->
+    <section class="screen">
+      <h1>С возвращением! ❤️</h1>
+      <p>Я тут кое-что подготовил к твоему приезду. Пройдёшь небольшой квест?</p>
+      <button class="main-btn" onclick="startQuest()">Ну погнали)</button>
+    </section>
+
+    <!-- Экран 1: Вопрос №1 -->
+    <section class="screen" hidden>
+      <h1>Вопрос №1</h1>
+      <p>Ну что ж, начнём)<br>Какие вкусняшки я беру чаще всего тебе в магазине?</p>
+      <input id="q1" placeholder="Твои догадки..." autocomplete="off">
+      <button class="main-btn" onclick="checkQ1()">Проверить</button>
+      <div id="err1" class="error-msg"></div>
+    </section>
+
+    <!-- Экран 2: Вопрос №2 -->
+    <section class="screen" hidden>
+      <h1>Вопрос №2</h1>
+      <p>Что нас сплотило в день «X»?</p>
+      <button class="main-btn" onclick="wrong('err2', 'Не-а, это очевидно)')">Аниме</button>
+      <button class="main-btn" onclick="show(3)">Плов</button>
+      <button class="main-btn" onclick="wrong('err2', 'Слишком обобщённо, подумай конкретнее!')">Еда</button>
+      <div id="err2" class="error-msg"></div>
+    </section>
+
+    <!-- Экран 3: Вопрос №3 -->
+    <section class="screen" hidden>
+      <h1>Вопрос №3</h1>
+      <p>Как я тебя ласково называю?</p>
+      <input id="nick" placeholder="Напиши ответ..." autocomplete="off">
+      <button class="main-btn" onclick="checkNick()">Проверить</button>
+      <div id="err3" class="error-msg"></div>
+    </section>
+
+    <!-- Экран 4: Задание №4 (Найди пару) -->
+    <section class="screen" hidden>
+      <h1>Задание №4</h1>
+      <p>Пора найти все пары)</p>
+      <div class="cards-grid" id="grid"></div>
+      <button class="main-btn" id="nextAfterGame" hidden onclick="show(5)">Какие мы красивые на фоне остальных! Идём дальше)</button>
+    </section>
+
+    <!-- Экран 5: Финальный босс -->
+    <section class="screen" hidden>
+      <h1>🎁 Финальный босс 🎁</h1>
+      <p>А теперь придётся пойти к тому, с кем у тебя флирт элитный... <b>Выпытай у этого человека секретное слово</b>.</p>
+      <input id="secret" placeholder="Слово..." autocomplete="off">
+      <button class="main-btn" onclick="checkSecret()">Открыть приз</button>
+      <div id="err5" class="error-msg"></div>
+
+      <div id="prizeBox" class="coupon" hidden>
+        <h2>🎉 Всё получилось! 🎉</h2>
+        <p>Я очень скучал! С приездом ❤️</p>
+        <p><b>Твой купон:</b> подарок и любой фильм на твой выбор сегодня вечером)</p>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    const screens = document.querySelectorAll('.screen');
+    const bulbs = document.querySelectorAll('.bulb');
+    const music = document.getElementById('bgMusic');
+    const musicBtn = document.getElementById('musicToggle');
+    let isPlaying = false;
+
+    // Старт квеста + попытка включить музыку
+    function startQuest() {
+      music.volume = 0.35;
+      music.play().then(() => {
+        isPlaying = true;
+        musicBtn.textContent = '🔊';
+      }).catch(() => {});
+      show(1);
+    }
+
+    function toggleMusic() {
+      if (isPlaying) {
+        music.pause();
+        musicBtn.textContent = '🔇';
+        isPlaying = false;
+      } else {
+        music.play().then(() => {
+          musicBtn.textContent = '🔊';
+          isPlaying = true;
+        }).catch(() => {});
+      }
+    }
+
+    function show(n) {
+      screens.forEach((screen, index) => {
+        screen.hidden = (index !== n);
+      });
+      bulbs.forEach((bulb, index) => {
+        bulb.classList.toggle('on', index <= n);
+      });
+    }
+
+    function wrong(elementId, text) {
+      const box = document.getElementById(elementId);
+      box.textContent = text;
+      box.classList.remove('shake');
+      void box.offsetWidth;
+      box.classList.add('shake');
+    }
+
+    // Проверка Вопроса №1 
+    function checkQ1() {
+      const val = document.getElementById('q1').value.trim().toLowerCase();
+      const validAnswers = ['шоколад', 'шоколадки'];
+      if (validAnswers.includes(val)) {
+        show(2);
+      } else {
+        wrong('err1', 'Не угадала, вспоминай или открывай холодильник');
+      }
+    }
+
+    // Проверка Вопроса №3
+    function checkNick() {
+      const val = document.getElementById('nick').value.trim().toLowerCase();
+      const validAnswers = ['булка', 'коричка', 'булочка с корицей', 'булочка'];
+      if (validAnswers.includes(val)) {
+        show(4);
+      } else {
+        wrong('err3', 'Не-а, разве так???');
+      }
+    }
+
+    // Игра «Найди пару» с твоими фото
+    const photos = ['1.jpg', '1.jpg', '2.jpg', '2.jpg', '3.jpg', '3.jpg'];
+    photos.sort(() => Math.random() - 0.5);
+    const grid = document.getElementById('grid');
+    let opened = [];
+    let matched = 0;
+
+    photos.forEach((photo) => {
+      const card = document.createElement('div');
+      card.className = 'card';
+      card.textContent = '❄️';
+      card.onclick = () => {
+        if (card.classList.contains('open') || opened.length === 2) return;
+        card.classList.add('open');
+        card.innerHTML = `<img src="${photo}" alt="Фото">`;
+        opened.push({ card, photo });
+
+        if (opened.length === 2) {
+          if (opened[0].photo === opened[1].photo) {
+            matched += 2;
+            opened = [];
+            if (matched === photos.length) {
+              document.getElementById('nextAfterGame').hidden = false;
+            }
+          } else {
+            setTimeout(() => {
+              opened.forEach(item => {
+                item.card.classList.remove('open');
+                item.card.textContent = '❄️';
+              });
+              opened = [];
+            }, 700);
+          }
+        }
+      };
+      grid.appendChild(card);
+    });
+
+    // Проверка секретного слова в финале
+    function checkSecret() {
+      const val = document.getElementById('secret').value.trim().toLowerCase();
+      if (val === 'с приездом', 'приезд') {
+        document.getElementById('err5').textContent = '';
+        document.getElementById('prizeBox').hidden = false;
+        launchConfetti();
+      } else {
+        wrong('err5', 'Не то слово! Плохо выпытывала)');
+      }
+    }
+
+    // Анимация падающего снега
+    const snowCanvas = document.getElementById('snowCanvas');
+    const sCtx = snowCanvas.getContext('2d');
+    let flakes = [];
+
+    function resizeCanvases() {
+      snowCanvas.width = window.innerWidth;
+      snowCanvas.height = window.innerHeight;
+      confettiCanvas.width = window.innerWidth;
+      confettiCanvas.height = window.innerHeight;
+    }
+
+    function initSnow() {
+      flakes = [];
+      for (let i = 0; i < 65; i++) {
+        flakes.push({
+          x: Math.random() * snowCanvas.width,
+          y: Math.random() * snowCanvas.height,
+          r: Math.random() * 3 + 1,
+          speed: Math.random() * 1 + 0.4,
+          drift: Math.random() * 0.6 - 0.3
+        });
+      }
+    }
+
+    function drawSnow() {
+      sCtx.clearRect(0, 0, snowCanvas.width, snowCanvas.height);
+      sCtx.fillStyle = 'rgba(255, 255, 255, 0.75)';
+      sCtx.beginPath();
+      flakes.forEach(f => {
+        sCtx.moveTo(f.x, f.y);
+        sCtx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
+        f.y += f.speed;
+        f.x += f.drift;
+        if (f.y > snowCanvas.height) { f.y = -5; f.x = Math.random() * snowCanvas.width; }
+      });
+      sCtx.fill();
+      requestAnimationFrame(drawSnow);
+    }
+
+    // Анимация конфетти в финале
+    const confettiCanvas = document.getElementById('confettiCanvas');
+    const cCtx = confettiCanvas.getContext('2d');
+    let pieces = [];
+
+    function launchConfetti() {
+      const colors = ['#ffc95c', '#ff6b6b', '#4ecdc4', '#ffffff', '#ff9f1c'];
+      for (let i = 0; i < 120; i++) {
+        pieces.push({
+          x: confettiCanvas.width / 2,
+          y: confettiCanvas.height / 2,
+          vx: (Math.random() - 0.5) * 14,
+          vy: (Math.random() - 0.7) * 14,
+          size: Math.random() * 7 + 4,
+          color: colors[Math.floor(Math.random() * colors.length)],
+          rot: Math.random() * 360
+        });
+      }
+      drawConfetti();
+    }
+
+    function drawConfetti() {
+      if (pieces.length === 0) return;
+      cCtx.clearRect(0, 0, confettiCanvas.width, confettiCanvas.height);
+      pieces.forEach((p, i) => {
+        p.x += p.vx;
+        p.y += p.vy;
+        p.vy += 0.35; // гравитация
+        cCtx.fillStyle = p.color;
+        cCtx.fillRect(p.x, p.y, p.size, p.size * 0.6);
+        if (p.y > confettiCanvas.height) pieces.splice(i, 1);
+      });
+      requestAnimationFrame(drawConfetti);
+    }
+
+    window.addEventListener('resize', resizeCanvases);
+    resizeCanvases();
+    initSnow();
+    drawSnow();
+  </script>
+</body>
+</html>
